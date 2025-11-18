@@ -1,0 +1,852 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>研究室からの脱出 (A-Frame VR版)</title>
+    
+    <!-- 修正: スクリプトを <head> に戻し、defer を削除 -->
+    <!-- 1. A-Frame 本体 (先に読み込む) -->
+    <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+    <!-- 2. A-Frame Extras (本体の後に読み込む) -->
+    <script src="https://cdn.jsdelivr.net/gh/donmccurdy/aframe-extras@v7.2.0/dist/aframe-extras.min.js"></script>
+    
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <style>
+        /* A-Frameが<body>に`overflow: hidden`を自動で設定するのを防ぐ */
+        /* body { overflow: visible !important; } */
+    </style>
+</head>
+<body class="m-0 p-0 overflow-hidden w-screen h-screen">
+
+    <!-- A-Frame 3D シーン -->
+    <a-scene 
+        background="color: #2E2E2E" 
+        /* 修正: エラーの原因となっていた 'cursor' 属性を <a-scene> から削除 */
+        physics="driver: cannon; debug: false;" /* 物理エンジンを有効化 */
+    >
+        
+        <!-- 1. 環境 (ユーザー提示コードベース) -->
+        <!-- 床 -->
+        <a-box
+            static-body /* 物理: 動かない障害物 */
+            position="0 -0.05 0" 
+            width="10"
+            height="0.1" 
+            depth="10"
+            color="#555555"
+            material="src: https://placehold.co/1024x1024/555555/555555?text=."
+        ></a-box>
+        
+        <!-- 壁 (4方向) -->
+        <a-box static-body position="0 2.5 -5" width="10" height="5" depth="0.2" color="#AAAAAA"></a-box>
+        <a-box static-body position="0 2.5 5" width="10" height="5" depth="0.2" color="#AAAAAA"></a-box>
+        <a-box static-body position="-5 2.5 0" width="0.2" height="5" depth="10" color="#AAAAAA"></a-box>
+        <a-box static-body position="5 2.5 0" width="0.2" height="5" depth="10" color="#AAAAAA"></a-box>
+
+        <!-- 天井 -->
+        <a-plane
+            static-body
+            position="0 5 0"
+            rotation="90 0 0"
+            width="10"
+            height="10"
+            color="#666666"
+        ></a-plane>
+
+        <!-- 照明 --><a-light type="ambient" color="#888"></a-light>
+        <a-light type="point" intensity="1" position="0 4 0"></a-light>
+        
+        <!-- 2. カメラとプレイヤー -->
+        <a-entity 
+            id="player" 
+            position="0 0.1 2" /* 床(y=0)の少し上からスタート */
+            
+            /* 物理: 動く物体 (円柱) として定義 */
+            kinematic-body="shape: cylinder; radius: 0.3; height: 1.8; offset: 0 0.9 0;"
+            
+            /* 修正: 'movement-controls' 内の無効なコメントを削除し、構文を修正 */
+            movement-controls="
+                fly: false; 
+                controls: keyboard; 
+                speed: 0.2
+            "
+        >
+            <a-camera 
+                id="player-camera" 
+                position="0 1.6 0" /* プレイヤーエンティティ(y=0.9)の目線の高さ */
+                cursor="rayOrigin: mouse;" /* 修正: cursorコンポーネントを分離 */
+                raycaster="objects: .clickable" /* 修正: raycasterを独立したコンポーネントとして設定 */
+                look-controls="pointerLockEnabled: false" /* 視点(上下左右)をカメラが担当 */
+            >
+            </a-camera>
+        </a-entity>
+
+
+        <!-- 3. ゲームオブジェクト (インタラクション) -->
+        
+        <!-- (正面: z = -4.8) 机とビーカー -->
+        <a-entity id="desk-group" position="0 0 -4.8">
+            <!-- 机 -->
+            <a-box
+                id="desk"
+                class="clickable static-body" 
+                position="0 0.5 0"
+                width="2.5"
+                height="1"
+                depth="1"
+                color="#6F4E37"
+            ></a-box>
+            
+            <!-- ビーカー (青) -->
+            <a-cylinder
+                id="beaker_blue"
+                class="clickable"
+                position="-0.5 1.25 0"
+                radius="0.15"
+                height="0.5"
+                color="#3B82F6"
+                opacity="0.7"
+            ></a-cylinder>
+            
+            <!-- ビーカー (赤) -->
+            <!-- 修正: 構文エラー (閉じタグと属性の不足) を修正 -->
+            <a-cylinder
+                id="beaker_red"
+                class="clickable"
+                position="0.5 1.25 0"
+                radius="0.15"
+                height="0.5"
+                color="#EF4444"
+                opacity="0.7"
+            ></a-cylinder>
+        </a-entity> <!-- 修正: 机グループの閉じタグ -->
+
+        <!-- (右側: x = 4.8) 薬品棚 -->
+        <!-- 修正: ショーケース風のデザインに変更 -->
+        <a-entity id="medicine-shelf-group" position="4.65 1.5 0" rotation="0 -90 0">
+            <!-- ガラスケース本体 (透明) -->
+            <a-box
+                id="medicine_shelf"
+                class="clickable static-body" 
+                position="0 0 0" 
+                width="2"
+                height="3"
+                depth="0.5"
+                color="#FFFFFF"
+                opacity="0.2"
+            ></a-box>
+            <!-- 枠 (上下) -->
+            <a-box position="0 1.5 -0.05" width="2.1" height="0.1" depth="0.6" color="#454545" static-body></a-box>
+            <a-box position="0 -1.5 -0.05" width="2.1" height="0.1" depth="0.6" color="#454545" static-body></a-box>
+            <!-- 枠 (左右) -->
+            <a-box position="-1 0 -0.05" width="0.1" height="3" depth="0.6" color="#454545" static-body></a-box>
+            <a-box position="1 0 -0.05" width="0.1" height="3" depth="0.6" color="#454545" static-body></a-box>
+            
+            <!-- 棚板 -->
+            <a-box position="0 0 0" width="1.9" height="0.05" depth="0.4" color="#AAAAAA" static-body></a-box>
+            
+            <!-- 薬品棚のダミーアイテム (増量) -->
+            <!-- 修正: 謎解きのヒントとして3種類に変更 (紫、緑、オレンジ) -->
+            <a-cylinder position="-0.7 0.3 0" radius="0.1" height="0.5" color="#8B5CF6"></a-cylinder> <!-- 紫 -->
+            <a-cylinder position="0 0.3 0" radius="0.1" height="0.5" color="#10B981"></a-cylinder> <!-- 緑 -->
+            <a-cylinder position="0.7 0.3 0" radius="0.15" height="0.3" color="#F59E0B"></a-cylinder> <!-- オレンジ -->
+            <!-- <a-cylinder position="0.7 0.3 0" radius="0.1" height="0.5" color="#EC4899"></a-cylinder> --> <!-- 削除 -->
+        </a-entity>
+
+        <!-- (左側: x = -4.8) キーが隠された棚 -->
+        <!-- 修正: x="-4.65" -> x="-4.59" に変更。壁の static-body と重なって(めり込んで)いたため、クリック判定が失敗していました。 -->
+        <a-entity id="key-shelf-group" position="-4.59 0 0" rotation="0 90 0">
+            
+            <!-- 修正: 棚本体を「空洞のキャビネット」に変更 -->
+            <!-- 背面板 -->
+            <a-box id="key_shelf_back" class="static-body clickable" position="0 1.5 -0.39" width="1.5" height="3" depth="0.02" color="#A1A1AA"></a-box>
+            <!-- 天板 -->
+            <a-box id="key_shelf_top" class="static-body clickable" position="0 2.99 0" width="1.5" height="0.02" depth="0.8" color="#A1A1AA"></a-box>
+            <!-- 底板 -->
+            <a-box id="key_shelf_bottom" class="static-body clickable" position="0 0.01 0" width="1.5" height="0.02" depth="0.8" color="#A1A1AA"></a-box>
+            <!-- 左側面板 -->
+            <a-box id="key_shelf_left" class="static-body clickable" position="-0.74 1.5 0" width="0.02" height="3" depth="0.8" color="#A1A1AA"></a-box>
+            <!-- 右側面板 -->
+            <a-box id="key_shelf_right" class="static-body clickable" position="0.74 1.5 0" width="0.02" height="3" depth="0.8" color="#A1A1AA"></a-box>
+            <!-- 中段の棚板 -->
+            <a-box id="key_shelf_middle" class="static-body clickable" position="0 1.5 0" width="1.48" height="0.02" depth="0.78" color="#A1A1AA"></a-box>
+            <!-- 修正: 古い <a-box id="key_shelf_body">...</a-box> は削除 -->
+
+            
+            <!-- 修正: 扉を「ヒンジ」エンティティでラップし、正しい位置に配置 -->
+            <a-entity
+                id="key_shelf_hinge"
+                position="-0.75 1.5 0.401" /* ヒンジの位置 (棚の左端・手前) */
+            >
+                <!-- 棚の扉 -->
+                <a-box
+                    id="key_shelf_door"
+                    class="clickable"
+                    /* 修正: 'clickable-shelf' コンポーネントを削除 */
+                    position="0.75 0 0" /* ヒンジからの相対位置 (扉の中心) */
+                    width="1.5"
+                    height="3"
+                    depth="0.1"
+                    color="#D2B48C" /* 木目調 */
+                >
+                    <!-- 取っ手 -->
+                    <a-box
+                        id="key_shelf_handle"
+                        class="clickable"
+                        /* 修正: 'clickable-shelf' コンポーネントを削除 */
+                        position="0.65 0 0.05" /* 扉の右端、手前側 */
+                        width="0.1"
+                        height="0.4"
+                        depth="0.1"
+                        color="#454545"
+                    ></a-box>
+
+                    <!-- 修正: 謎解き用の3色ボタンを扉に追加 -->
+                    <a-box id="btn_purple" class="clickable" position="-0.5 1.2 0.06" width="0.3" height="0.3" depth="0.1" color="#8B5CF6"></a-box>
+                    <a-box id="btn_green" class="clickable" position="0 1.2 0.06" width="0.3" height="0.3" depth="0.1" color="#10B981"></a-box>
+                    <a-box id="btn_orange" class="clickable" position="0.5 1.2 0.06" width="0.3" height="0.3" depth="0.1" color="#F59E0B"></a-box>
+
+                    <!-- 修正: 動作しない <a-animation> タグをすべて削除 -->
+                    
+                </a-box>
+
+                <!-- 修正: 動作しない <a-animation> タグをすべて削除 -->
+                
+            </a-entity>
+            
+            <!-- タッチキー (初期状態: 非表示) -->
+            <!-- 修正: 構文エラー (閉じタグと属性の不足) を修正 -->
+            <a-box
+                id="touch_key"
+                class="clickable"
+                position="0 1.76 0" /* 修正: 中段の棚板(Y=1.51)の「上」に、キーの高さ(0.5/2)を加えて配置 */
+                width="0.3"
+                height="0.5"
+                depth="0.05"
+                /* 修正: 'color' ではなく 'material' を使用し、金属質(metalness)と光沢(roughness)を指定 */
+                material="color: #FFD700; metalness: 0.8; roughness: 0.2"
+                visible="false"
+                auto-rotate /* 修正: 'auto-rotate' コンポーネントを追加 */
+            >
+                <!-- 修正: <a-animation> タグを削除 (auto-rotate コンポーネントで代用) -->
+            </a-box>
+        </a-entity> <!-- 修正: 鍵の棚グループの閉じタグ --> <!-- 修正: ここにあった余計な ']' を削除 -->
+
+        <!-- (背面: z = 4.8) 脱出扉 -->
+        <a-entity id="exit-door-group" position="0 0 4.8" rotation="0 180 0">
+            <!-- 扉 -->
+            <a-box
+                id="exit_door"
+                class="clickable static-body" 
+                position="0 1.5 0"
+                width="1.5"
+                height="3"
+                depth="0.1"
+                color="#52525B" /* 修正: 赤 -> 扉らしい濃いグレーに変更 */
+            ></a-box>
+            <!-- タッチパネル -->
+            <a-box
+                id="touch_panel"
+                class="clickable" /* クリック可能に */
+                position="-0.9 1.5 0.05"
+                width="0.2"
+                height="0.3"
+                depth="0.05"
+                color="#EF4444" /* 修正: 黒(#18181B) -> 赤 に変更 */
+            ></a-box>
+            
+            <!-- 扉の開閉アニメーション (初期状態: 閉) -->
+            <a-animation
+                id="door-open-anim"
+                attribute="position"
+                begin="event-door-open"
+                from="0 1.5 0"
+                to="1.6 1.5 0" /* 右にスライド */
+                dur="2000"
+                easing="easeOutQuad"
+            ></a-animation>
+        </a-entity>
+        
+    </a-scene>
+
+    <!-- 2D UI (HTML) -->
+    <div id="ui-container" class="absolute inset-0 w-full h-full pointer-events-none">
+
+        <!-- 修正: 時間制限タイマーを追加 -->
+        <div id="timer-display" class="absolute top-5 left-5 bg-gray-900 bg-opacity-80 p-4 rounded-lg shadow-lg text-white text-3xl font-mono z-10">
+            05:00
+        </div>
+
+        <!-- アイテム欄 -->
+        <div class="absolute top-5 right-5 bg-gray-900 bg-opacity-80 p-4 rounded-lg shadow-lg w-32 z-10">
+            <h3 class="text-white text-lg font-bold mb-2 text-center">アイテム</h3>
+            <div id="item-key-icon" class="w-16 h-10 bg-gray-700 rounded mx-auto hidden">
+                <div class="w-full h-full bg-yellow-400 opacity-70 flex items-center justify-center font-bold">KEY</div>
+            </div>
+        </div>
+
+        <!-- メッセージウィンドウ (中央) -->
+        <div id="message-window" class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-gray-900 bg-opacity-80 p-6 rounded-lg shadow-xl w-11/12 max-w-md text-center hidden pointer-events-auto">
+            <p id="message-text" class="text-white text-xl mb-6">メッセージ本文</p>
+            <div id="message-choices" class="flex flex-col space-y-3">
+                <!-- 選択肢がここに入る -->
+            </div>
+            <button id="message-close-btn" class="mt-6 bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-6 rounded-lg transition-colors w-full">閉じる</button>
+        </div>
+        
+        <!-- ゲームオーバー (爆発) / ゲームクリア -->
+        <div id="overlay" class="absolute inset-0 w-full h-full flex items-center justify-center text-center hidden pointer-events-auto">
+            <div id="overlay-content" class="text-white p-8">
+                <h2 id="overlay-title" class="text-6xl font-extrabold mb-8"></h2>
+                <button id="retry-button" class="bg-white text-black font-bold py-3 px-8 rounded-lg text-xl hover:bg-gray-200 transition-colors">もう一度挑戦する</button>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- 修正: ライブラリを <head> に移動したため、ここの <script> タグは削除 -->
+    <!-- 
+    <script src="https://aframe.io/releases/1.5.0/aframe.min.js" defer></script>
+    <script src="https://cdn.jsdelivr.net/gh/donmccurdy/aframe-extras@v7.2.0/dist/aframe-extras.min.js" defer></script>
+    -->
+
+    <!-- 3. ゲームロジック (HTMLパース後に実行) -->
+    <!-- 修正: defer を削除 -->
+    <script>
+        // --- ゲームの状態管理 ---
+        const gameState = {
+            hasKey: false,
+            shelfOpen: false,
+            keyVisible: false, // 棚が開いてキーが見える状態か
+            beakerSelected: null, // 'blue' or 'red'
+            shelfLocked: true, // 修正: 棚のロック状態
+            puzzleAttempt: [] // 修正: 謎解きの試行
+        };
+        const puzzleAnswer = ['purple', 'green', 'orange']; // 修正: 謎解きの答え
+
+        // --- DOM要素の取得 ---
+        const messageWindow = document.getElementById('message-window');
+        const messageText = document.getElementById('message-text');
+        const messageChoices = document.getElementById('message-choices');
+        const messageCloseBtn = document.getElementById('message-close-btn');
+        const itemKeyIcon = document.getElementById('item-key-icon');
+        const overlay = document.getElementById('overlay');
+        const overlayTitle = document.getElementById('overlay-title');
+        const retryButton = document.getElementById('retry-button');
+        const timerDisplay = document.getElementById('timer-display'); // 修正: タイマー表示
+
+        // --- 3Dオブジェクトの参照 (シーン読み込み後に取得) ---
+        let touchKey, keyShelfHinge, exitDoor, touchPanel, keyShelfDoor; // 修正: keyShelfDoor を追加
+
+        // --- 修正: A-Frame コンポーネントの登録 (ここから) ---
+        
+        /**
+         * エンティティをY軸で自動回転させるコンポーネント
+         */
+        AFRAME.registerComponent('auto-rotate', {
+            // tick (フレーム) ごとに呼び出される
+            tick: function () {
+                // this.el は、このコンポーネントがアタッチされたエンティティ (キー)
+                var el = this.el;
+                // rotation 属性がなければ初期化
+                if (!el.getAttribute('rotation')) {
+                    el.setAttribute('rotation', {x: 0, y: 0, z: 0});
+                }
+                var rotation = el.getAttribute('rotation');
+                rotation.y += 0.5; // 毎フレーム 0.5 度回転 (速度はここで調整)
+                el.setAttribute('rotation', rotation);
+            }
+        });
+
+        /**
+         * 修正: 'clickable-shelf' コンポーネントを「削除」し、
+         * シーン全体のリスナーに統合します。
+         */
+        /*
+        AFRAME.registerComponent('clickable-shelf', {
+            init: function () {
+                // this.el は、このコンポーネントがアタッチされたエンティティ (扉 or 取っ手)
+                this.el.addEventListener('click', function (evt) {
+                    console.log('Clickable-shelf component clicked!', evt.target.id);
+                    toggleShelf(); // グローバルの開閉関数を呼び出す
+                });
+            }
+        });
+        */
+        // --- 修正: A-Frame コンポーネントの登録 (ここまで) ---
+
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const scene = document.querySelector('a-scene');
+            
+            // A-Frameシーンが読み込まれたら実行
+            if (scene.hasLoaded) {
+                init3DElements();
+            } else {
+                scene.addEventListener('loaded', init3DElements);
+            }
+        });
+
+        function init3DElements() {
+            // シーンが完全に読み込まれた後に要素を取得
+            touchKey = document.getElementById('touch_key');
+            keyShelfHinge = document.getElementById('key_shelf_hinge'); // 修正: keyShelfDoor -> keyShelfHinge
+            keyShelfDoor = document.getElementById('key_shelf_door'); // 修正: keyShelfDoor を取得
+            exitDoor = document.getElementById('exit_door');
+            touchPanel = document.getElementById('touch_panel');
+
+            // --- 修正: クリックイベントリスナーをここに移動 ---
+            const scene = document.querySelector('a-scene');
+            scene.addEventListener('click', (event) => {
+                
+                // UIのクリックはA-Frameに干渉しないようにする (これは event.target でOK)
+                if (event.target.closest('#ui-container')) {
+                    return;
+                }
+
+                // A-Frameのクリックは event.detail.intersectedEl で判定
+                const intersectedEl = event.detail.intersectedEl;
+
+                // 何もない空間をクリックした場合は何もしない
+                if (!intersectedEl) {
+                    return;
+                }
+
+                // クリックされた3DオブジェクトのIDを取得
+                const targetId = intersectedEl.id;
+
+                // console.log("Clicked 3D object:", targetId); // デバッグ用
+
+                switch (targetId) {
+                    // --- ビーカー ---
+                    case 'beaker_blue':
+                        if (gameState.beakerSelected === 'red') {
+                            triggerExplosion();
+                        } else {
+                            handleChoice('select_blue');
+                        }
+                        break;
+                    case 'beaker_red':
+                        if (gameState.beakerSelected === 'blue') {
+                            triggerExplosion();
+                        } else {
+                            handleChoice('select_red');
+                        }
+                        break;
+                        
+                    // --- 机 (ダミー) ---
+                    case 'desk':
+                        showMessage('ごく普通の実験机だ。ビーカーが置いてある。');
+                        break;
+                        
+                    // --- 薬品棚 (ダミー) ---
+                    case 'medicine_shelf':
+                        // 修正: メッセージをより具体的に変更
+                        showMessage('薬品棚だ。紫、緑、オレンジの薬品が並んでいる。この順番が何かのヒントになるかもしれない...');
+                        break;
+
+                    // --- 修正: 'key_shelf_door' と 'key_shelf_handle' の case を削除 ---
+                    // (これらは 'clickable-shelf' コンポーネントが個別に処理するため)
+                    // --- 修正: 上記コメントは間違い。case を「追加」します ---
+                    case 'key_shelf_body': // 修正: 棚本体をクリックしても開くように追加
+                    /* 修正: key_shelf_body を削除し、新しい棚のパーツを追加 */
+                    case 'key_shelf_back':
+                    case 'key_shelf_top':
+                    case 'key_shelf_bottom':
+                    case 'key_shelf_left':
+                    case 'key_shelf_right':
+                    case 'key_shelf_middle':
+                    case 'key_shelf_door':
+                    case 'key_shelf_handle':
+                        toggleShelf();
+                        break;
+                    
+                    // 修正: 謎解きボタンのクリック処理
+                    case 'btn_purple':
+                        handlePuzzleButton('purple');
+                        break;
+                    case 'btn_green':
+                        handlePuzzleButton('green');
+                        break;
+                    case 'btn_orange':
+                        handlePuzzleButton('orange');
+                        break;
+                        
+                    // --- タッチキー ---
+                    case 'touch_key':
+                        if (gameState.keyVisible && !gameState.hasKey) {
+                            getKey();
+                        }
+                        break;
+                        
+                    // --- 脱出扉 ---
+                    case 'exit_door':
+                        tryToExit();
+                        break;
+                    
+                    // --- タッチパネル (脱出扉) ---
+                    case 'touch_panel':
+                        tryToExit();
+                        break;
+                }
+            });
+            // --- 修正: クリックイベントリスナーはここまで ---
+
+            // 修正: タイマースタート
+            startTimer();
+        }
+
+
+        // --- UI表示関数 ---
+        
+        /**
+         * メッセージウィンドウを表示 (汎用)
+         * @param {string} text - 表示するメッセージ
+         * @param {Array<Object>} choices - 選択肢の配列 [{text: '選択肢1', action: 'actionName'}, ...]
+         */
+        function showMessage(text, choices = []) {
+            messageText.textContent = text;
+            messageChoices.innerHTML = ''; // 既存の選択肢をクリア
+            
+            if (choices.length > 0) {
+                // 選択肢がある場合
+                messageCloseBtn.classList.add('hidden'); // 閉じるボタンを隠す
+                choices.forEach(choice => {
+                    const button = document.createElement('button');
+                    button.textContent = choice.text;
+                    button.className = "bg-gray-700 hover:bg-gray-600 text-white font-bold py-2 px-6 rounded-lg transition-colors w-full";
+                    button.onclick = () => {
+                        handleChoice(choice.action);
+                    };
+                    messageChoices.appendChild(button);
+                });
+            } else {
+                // 選択肢がない場合
+                messageCloseBtn.classList.remove('hidden'); // 閉じるボタンを表示
+            }
+            
+            messageWindow.classList.remove('hidden');
+        }
+
+        // メッセージウィンドウを閉じる
+        function closeMessage() {
+            messageWindow.classList.add('hidden');
+            // 修正: 以下の行を削除 (ビーカーの選択状態をリセットしなくする)
+            // gameState.beakerSelected = null; 
+        }
+
+        // 閉じるボタンのイベント
+        messageCloseBtn.addEventListener('click', closeMessage);
+
+        // --- ゲームロジック (選択肢ハンドラ) ---
+
+        function handleChoice(action) {
+            closeMessage(); // 選択したらまず閉じる
+
+            switch(action) {
+                case 'mix_beakers':
+                    // 修正: ビーカーがどちらか選ばれていれば爆発するように変更
+                    if (gameState.beakerSelected) {
+                        triggerExplosion();
+                    } else {
+                        showMessage('どちらの液体を混ぜるか選んでください。');
+                    }
+                    break;
+                case 'select_blue':
+                    gameState.beakerSelected = 'blue';
+                    showMessage('青い液体を手に取った。どうする？', [
+                        { text: '触らない', action: 'cancel' },
+                        { text: '赤い液体と混ぜる', action: 'mix_beakers' }
+                    ]);
+                    break;
+                case 'select_red':
+                    // 修正: 抜け落ちていた 'select_red' のロジックを復元
+                    gameState.beakerSelected = 'red';
+                    showMessage('赤い液体を手に取った。どうする？', [
+                        { text: '触らない', action: 'cancel' },
+                        { text: '青い液体と混ぜる', action: 'mix_beakers' }
+                    ]);
+                    break; 
+                case 'cancel': // 修正: 'cancel' case を追加
+                    // 何もしない
+                    gameState.beakerSelected = null; // 修正: キャンセル時にここでリセットする
+                    break;
+                default:
+                    // 予期しない action
+                    console.warn('Unknown action:', action);
+                    gameState.beakerSelected = null;
+                    break;
+            }
+        }
+
+        // --- 修正: 謎解きボタンのロジック (ここから) ---
+
+        function handlePuzzleButton(color) {
+            if (!gameState.shelfLocked) return; // 既に開いている
+
+            // ボタンを光らせる (任意)
+            const btn = document.getElementById(`btn_${color}`);
+            if(btn) {
+                btn.setAttribute('material', 'emissive: #FFFFFF; emissiveIntensity: 0.5');
+                setTimeout(() => { btn.setAttribute('material', 'emissive: #000; emissiveIntensity: 0'); }, 200);
+            }
+
+            gameState.puzzleAttempt.push(color);
+            // console.log("Puzzle attempt:", gameState.puzzleAttempt); // デバッグ用
+
+            // 3回押したら判定
+            if (gameState.puzzleAttempt.length === puzzleAnswer.length) {
+                checkPuzzle();
+            }
+        }
+
+        function checkPuzzle() {
+            if (gameState.puzzleAttempt.join(',') === puzzleAnswer.join(',')) {
+                showMessage('カチッと音がして、棚のロックが解除された！');
+                gameState.shelfLocked = false;
+                // (任意) ボタンを無効化する処理など
+            } else {
+                showMessage('ロックが解除されない...順番が違うようだ。');
+                gameState.puzzleAttempt = []; // リセット
+            }
+        }
+        // --- 修正: 謎解きボタンのロジック (ここまで) ---
+
+
+        // --- クリックイベントの委譲 ---
+        
+        // 修正: document.addEventListener ではなく、init3DElements の中で
+        //       scene.addEventListener('click', ...) を使うように変更
+        /*
+        document.addEventListener('click', (event) => {
+            ... (古いコードを削除) ...
+        });
+        */
+
+        // --- 各オブジェクトの機能 ---
+
+        /*
+        // 修正: init3DElements 関数内にクリックイベントリスナーを移動
+        function init3DElements() {
+            // (この関数は既に上部で定義済み)
+        }
+        */
+
+
+        // 棚の扉を開閉する
+        function toggleShelf() {
+            // 修正: デバッグ用の console.log を追加
+            console.log("toggleShelf() called. Current state (isOpen):", gameState.shelfOpen);
+
+            // 修正: 謎解きロックのチェック
+            if (gameState.shelfLocked) {
+                showMessage('棚はロックされている。扉の3色のボタンが怪しい…。');
+                return;
+            }
+
+            // 修正: keyShelfHinge -> keyShelfDoor をチェック
+            if (!keyShelfDoor || !touchKey || !keyShelfHinge) { // 修正: keyShelfHinge もチェック
+                console.log("3D elements are not initialized, attempting to find...");
+                keyShelfDoor = document.getElementById('key_shelf_door');
+                touchKey = document.getElementById('touch_key');
+                keyShelfHinge = document.getElementById('key_shelf_hinge'); // 修正: keyShelfHinge を取得
+                
+                if (!keyShelfDoor || !touchKey || !keyShelfHinge) {
+                    console.error("Failed to find 'key_shelf_door' or 'touch_key' or 'key_shelf_hinge'.");
+                    return;
+                }
+            }
+            
+            /* ... (古いチェックを削除) ... */
+
+            if (gameState.shelfOpen) {
+                // 閉じる
+                // 修正: keyShelfDoor.emit -> keyShelfHinge.setAttribute (ヒンジの角度を直接変更)
+                keyShelfHinge.setAttribute('rotation', { x: 0, y: 0, z: 0 });
+                
+                if (!gameState.hasKey) { // まだキーを持っていなければ
+                    touchKey.setAttribute('visible', false); // 閉じたらキーも隠す
+                }
+                gameState.keyVisible = false;
+            } else {
+                // 開ける
+                // 修正: keyShelfDoor.emit -> keyShelfHinge.setAttribute (ヒンジの角度を直接変更)
+                keyShelfHinge.setAttribute('rotation', { x: 0, y: -120, z: 0 });
+                
+                if (!gameState.hasKey) { // まだキーを持っていなければ
+                    touchKey.setAttribute('visible', true); // 開けたらキーを表示
+                }
+                gameState.keyVisible = true;
+            }
+            gameState.shelfOpen = !gameState.shelfOpen;
+        }
+
+        // タッチキーを取得する
+        function getKey() {
+            if (!touchKey || !touchPanel) return;
+
+            gameState.hasKey = true;
+            touchKey.setAttribute('visible', false); // 取得したら消す
+            itemKeyIcon.classList.remove('hidden'); // UIにキーを表示
+            showMessage('タッチキーを手に入れた！');
+            
+            // 扉のパネルの色をアンロック可能（緑）に光らせる
+            touchPanel.setAttribute('color', '#4ADE80'); // 緑色
+            touchPanel.setAttribute('material', 'emissive: #4ADE80; emissiveIntensity: 1');
+            
+            // 修正: 扉本体の色を変更するロジックを削除
+            /*
+            if (exitDoor) {
+                exitDoor.setAttribute('color', '#52525B'); // 元のグレー
+            }
+            */
+        }
+
+        // 脱出扉を試みる
+        function tryToExit() {
+            if (!exitDoor || !touchPanel) return;
+
+            if (gameState.hasKey) {
+                // 鍵を持っている
+                exitDoor.emit('event-door-open');
+                
+                // 扉が開いたら、扉の衝突判定を無効にする (通り抜けられるように)
+                exitDoor.removeAttribute('static-body');
+                
+                // クリア演出
+                showMessage('扉が開いた！');
+                clearInterval(timerInterval); // 修正: タイマー停止
+                setTimeout(triggerClear, 2000); // 扉が開くのを待つ
+            } else {
+                // 鍵を持っていない
+                showMessage('扉はロックされている。横の赤いパネルにタッチキーが必要なようだ。');
+                
+                // パネルを赤く光らせる (既に赤いので、点滅で表現)
+                touchPanel.setAttribute('material', 'emissive: #F87171; emissiveIntensity: 2');
+                setTimeout(() => {
+                    touchPanel.setAttribute('material', 'emissive: #000; emissiveIntensity: 0');
+                }, 300);
+            }
+        }
+
+        // --- ゲームオーバー/クリア演出 ---
+
+        // 爆発 (ゲームオーバー)
+        function triggerExplosion() {
+            clearInterval(timerInterval); // 修正: タイマー停止
+            messageWindow.classList.add('hidden'); // 修正: メッセージを強制的に隠す
+
+            // 修正: Tailwindクラスを直接追加して背景を赤くする
+            overlay.classList.remove('hidden');
+            overlay.style.zIndex = '1000'; // 修正: 念のため最前面に
+            overlay.classList.add('bg-red-600', 'bg-opacity-90'); 
+            // overlay.style.backgroundColor = 'rgba(239, 68, 68, 0.9)'; // 古い方法
+            overlayTitle.textContent = 'B O O M !';
+            retryButton.textContent = 'もう一度挑戦する';
+
+            // 修正: 3D空間自体を真っ赤にするSkyを追加
+            const scene = document.querySelector('a-scene');
+            const explosionSky = document.createElement('a-sky');
+            explosionSky.id = 'explosion-sky';
+            explosionSky.setAttribute('color', '#FF0000');
+            scene.appendChild(explosionSky);
+
+            // 修正: タイムアップ時と同様にプレイヤーの操作を無効化
+            try {
+                const player = document.getElementById('player');
+                player.removeAttribute('movement-controls');
+                player.removeAttribute('kinematic-body'); // 物理判定も消す
+                
+                const camera = document.getElementById('player-camera');
+                camera.removeAttribute('look-controls'); // 視点操作も無効化
+            } catch (e) {
+                console.error("Failed to disable player controls:", e);
+            }
+        }
+
+        // クリア
+        function triggerClear() {
+            clearInterval(timerInterval); // 修正: タイマー停止 (念のため)
+            messageWindow.classList.add('hidden'); // 修正: メッセージを強制的に隠す
+            overlay.classList.remove('hidden');
+            overlay.style.zIndex = '1000'; // 修正: 念のため最前面に
+            overlay.style.backgroundColor = 'rgba(59, 130, 246, 0.9)'; // 青
+            overlayTitle.textContent = 'E S C A P E D !';
+            retryButton.textContent = 'もう一度プレイする';
+
+            // 修正: タイムアップ時と同様にプレイヤーの操作を無効化
+            try {
+                const player = document.getElementById('player');
+                player.removeAttribute('movement-controls');
+                player.removeAttribute('kinematic-body'); // 物理判定も消す
+                
+                const camera = document.getElementById('player-camera');
+                camera.removeAttribute('look-controls'); // 視点操作も無効化
+            } catch (e) {
+                console.error("Failed to disable player controls:", e);
+            }
+        }
+
+        // リトライボタン (リロード)
+        retryButton.addEventListener('click', () => {
+            // 修正: リトライ時に爆発エフェクトのSkyを削除する (存在すれば)
+            const explosionSky = document.getElementById('explosion-sky');
+            if (explosionSky) {
+                explosionSky.parentNode.removeChild(explosionSky);
+            }
+            window.location.reload();
+        });
+
+        // --- 修正: タイマー関連の関数 (ここから) ---
+        let timerInterval;
+        let remainingTime = 300; // 5分 = 300秒
+
+        function startTimer() {
+            timerInterval = setInterval(updateTimer, 1000);
+        }
+
+        function updateTimer() {
+            remainingTime--;
+            
+            const minutes = Math.floor(remainingTime / 60);
+            let seconds = remainingTime % 60;
+            
+            seconds = seconds < 10 ? '0' + seconds : seconds; // 0埋め
+            
+            timerDisplay.textContent = `0${minutes}:${seconds}`;
+
+            // タイムアップ処理
+            if (remainingTime <= 0) {
+                clearInterval(timerInterval);
+                triggerTimeUp();
+            }
+        }
+
+        function triggerTimeUp() {
+            messageWindow.classList.add('hidden'); // 修正: メッセージを強制的に隠す
+            overlay.classList.remove('hidden');
+            overlay.style.zIndex = '1000'; // 修正: 念のため最前面に
+            overlay.classList.add('bg-gray-900', 'bg-opacity-90'); // 暗転
+            overlayTitle.textContent = 'T I M E   U P';
+            retryButton.textContent = 'もう一度挑戦する';
+
+            // プレイヤーの操作を無効化
+            try {
+                const player = document.getElementById('player');
+                player.removeAttribute('movement-controls');
+                player.removeAttribute('kinematic-body'); // 物理判定も消す
+                
+                const camera = document.getElementById('player-camera');
+                camera.removeAttribute('look-controls'); // 視点操作も無効化
+            } catch (e) {
+                console.error("Failed to disable player controls:", e);
+            }
+        }
+        // --- 修正: タイマー関連の関数 (ここまで) ---
+
+    </script>
+</body>
+</html>
